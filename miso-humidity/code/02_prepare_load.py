@@ -29,7 +29,7 @@ RAW_DIR = PROJECT_ROOT / "data" / "raw"
 OUT_DIR = PROJECT_ROOT / "data" / "processed"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-YEARS = [2025, 2026]
+YEARS = [2023, 2024, 2025, 2026]
 MIN_READINGS = 9          # rule 3
 READINGS_PER_HOUR = 12    # 60 minutes / 5 minutes
 
@@ -47,8 +47,11 @@ def build_hourly(year: int) -> pd.DataFrame:
     raw["interval_start_utc"] = raw["interval_start_utc"].dt.tz_convert("UTC")
     if raw["interval_start_utc"].duplicated().any():
         sys.exit(f"{year}: duplicate timestamps found.")
-    if (raw["load"] <= 0).any():
-        sys.exit(f"{year}: zero or negative load values found.")
+    bad = raw["load"] <= 0
+    if bad.any():
+        print(f"{year}: {int(bad.sum())} reading(s) with load <= 0 treated as missing:")
+        print(raw.loc[bad, ["interval_start_utc", "load"]].to_string())
+        raw = raw[~bad].copy()
 
     # rule 1: assign each reading to its hour (start time, rounded down)
     raw["hour_utc"] = raw["interval_start_utc"].dt.floor("h")
