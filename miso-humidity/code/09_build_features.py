@@ -20,8 +20,8 @@ Design decisions, fixed BEFORE any model results existed (see LOG.md, 2026-11-23
   * Weather features: daily high temperature (tmax), mean specific humidity (qv_mean, used instead of dew
     point, see LOG.md), mean sunlight, mean wind, total rain; engineered: previous day's tmax and the number
     of consecutive hot days ending that day.
-  * "Hot day" threshold = the 75th percentile of tmax in the TRAINING summer (2025) only, so nothing from
-    the test summer is used to define it.
+  * "Hot day" threshold = the 75th percentile of tmax in the TRAINING summers (2023-2025) only, so nothing from
+    the test summer (2026) is used to define it.
   * Every model sees exactly the same days: the first 2 days of each summer are dropped (they have no
     day-before / two-days-before weather inside the window), days that are not usable (a missing load
     hour), and days with incomplete solar data (2026-08-31, NASA solar is missing for its last 5 hours).
@@ -37,13 +37,15 @@ PROC_DIR = PROJECT_ROOT / "data" / "processed"
 TABLE_DIR = PROJECT_ROOT / "outputs" / "tables"
 TABLE_DIR.mkdir(parents=True, exist_ok=True)
 
-TRAIN_YEAR = 2025
+TRAIN_YEARS = [2023, 2024, 2025]
+ALL_YEARS = [2023, 2024, 2025, 2026]
 WEATHER_COLS = ["tmax", "qv_mean", "solar_mean", "ws_mean", "precip_sum"]
 HOT_QUANTILE = 0.75
 
 # US federal holidays inside June-August. Juneteenth (June 19) and Independence Day (July 4).
 # July 4, 2026 is a Saturday, so the federal holiday is observed on Friday July 3: both dates are flagged.
-HOLIDAYS = pd.to_datetime(["2025-06-19", "2025-07-04", "2026-06-19", "2026-07-03", "2026-07-04"])
+HOLIDAYS = pd.to_datetime(["2023-06-19", "2023-07-04", "2024-06-19", "2024-07-04",
+                           "2025-06-19", "2025-07-04", "2026-06-19", "2026-07-03", "2026-07-04"])
 
 # --------------------------------------------------------------------------------------
 # Read
@@ -62,14 +64,15 @@ missing_cols = [c for c in need if c not in daily.columns]
 if missing_cols:
     sys.exit(f"daily_merged.csv is missing columns {missing_cols}. Re-run 06_merge.py (the version with the new NASA variables).")
 assert daily.index.is_unique, "duplicate days in daily_merged.csv"
+assert sorted(daily["year"].unique()) == ALL_YEARS, f"expected years {ALL_YEARS}, found {sorted(daily['year'].unique())}"
 for y, n in daily.groupby("year").size().items():
     print(f"{y}: {n} days in daily_merged.csv")
     assert n == 92, f"{y}: expected 92 days"
 
 # --------------------------------------------------------------------------------------
-# Hot-day threshold from the training summer only, then the heat streak (consecutive hot days)
+# Hot-day threshold from the training summers only, then the heat streak (consecutive hot days)
 # --------------------------------------------------------------------------------------
-hot_c = daily.loc[daily["year"] == TRAIN_YEAR, "tmax"].quantile(HOT_QUANTILE)
+hot_c = daily.loc[daily["year"].isin(TRAIN_YEARS), "tmax"].quantile(HOT_QUANTILE)
 daily["hot"] = (daily["tmax"] >= hot_c).astype(int)
 
 streak = pd.Series(0, index=daily.index, dtype=int)
@@ -105,7 +108,7 @@ reason[~daily["usable"].astype(bool)] = "not usable (missing load hour)"
 reason[daily["solar_hours"] < 24] = "incomplete NASA solar data"
 keep = reason == ""
 
-notes = [("hot_day_threshold_C_(75th_pct_of_2025_tmax)", round(float(hot_c), 3))]
+notes = [("hot_day_threshold_C_(75th_pct_of_2023-2025_tmax)", round(float(hot_c), 3))]
 for name, lag in [("same_day", 0), ("day_before", 1)]:
     t = build_table(lag)[keep]
     feat_cols = [c for c in t.columns if c not in ("year", "peak_mw", "forecast_peak_mw")]
@@ -124,5 +127,5 @@ for day, why in dropped.items():
     print(f"  {day.date()}: {why}")
 notes.append(("days_left_out", len(dropped)))
 pd.DataFrame(notes, columns=["item", "value"]).to_csv(TABLE_DIR / "feature_notes.csv", index=False)
-print(f"\nHot-day threshold (75th percentile of 2025 tmax): {hot_c:.2f} C")
+print(f"\nHot-day threshold (75th percentile of 2023-2025 tmax): {hot_c:.2f} C")
 print("Saved model tables and outputs/tables/feature_notes.csv")

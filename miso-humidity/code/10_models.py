@@ -7,7 +7,7 @@ Reads:   data/processed/model_table_same_day.csv, model_table_day_before.csv   (
 Writes:  outputs/tables/model_comparison.csv      every model, in-sample and out-of-sample metrics
          outputs/tables/humidity_effect.csv       does adding humidity (and other variables) help?
          outputs/tables/vs_miso.csv               every model minus MISO's forecast, with uncertainty
-         outputs/tables/best_params.csv           settings chosen by cross-validation inside 2025
+         outputs/tables/best_params.csv           settings chosen by cross-validation inside the training summers
          outputs/tables/predictions_daily.csv     daily predictions of every model (train and test days)
          outputs/tables/walk_forward_predictions.csv
 
@@ -16,8 +16,8 @@ Run:  python3 10_models.py                         (full run, a few minutes beca
 
 DESIGN (fixed before results; see LOG.md 2026-11-23)
   Target       daily peak load (highest hourly mean, MW) of each Central day, June 1 - Aug 31.
-  Train/test   fit on summer 2025; test once on summer 2026. Nothing about 2026 is used to choose
-               features, settings or thresholds.
+  Train/test   fit on summers 2023, 2024 and 2025; test once on summer 2026. Nothing about 2026 is used to
+               choose features, settings or thresholds.
   Weather      two versions: "same_day" (weather of day D, best case) and "day_before" (weather of day D-1,
                a real forecast-style setup; the MAIN comparison with MISO's forecast).
   Models       Regression (plain least squares, easy to explain):
@@ -27,9 +27,11 @@ DESIGN (fixed before results; see LOG.md 2026-11-23)
                  E1 temperature only        E2 + humidity       E3 + sunlight, wind, rain
                  E4 + previous-day temperature and heat-wave length
                All ML models also get day of week and holiday. E1 -> E2 is the humidity question.
-  Settings     ML settings come from a small grid, chosen by 5-fold cross-validation INSIDE 2025
-               (contiguous blocks of days). Then the model is refit on all of 2025.
-  Walk-forward A second, more realistic test: for every 2026 day, refit on 2025 + the 2026 days that are at
+  Settings     ML settings come from a small grid, chosen by leave-one-summer-out cross-validation INSIDE the
+               training summers (fit on two of 2023-2025, score on the third, rotate). Then the model is refit on
+               all three training summers. (Changed from 5 blocks of days when more summers were added; logged
+               in LOG.md before any four-summer results existed.)
+  Walk-forward A second, more realistic test: for every 2026 day, refit on 2023-2025 + the 2026 days that are at
                least 2 days older (MISO's newest forecast is 24-47 hours old), then predict that day. This
                lets the models learn from the 2026 level without ever seeing the day they predict.
   Metrics      RMSE, MAE (MW), MAPE (%), R^2, and bias (mean of prediction minus actual, MW).
@@ -47,7 +49,7 @@ import pandas as pd
 import sklearn
 from sklearn.ensemble import GradientBoostingRegressor, RandomForestRegressor
 from sklearn.linear_model import LinearRegression
-from sklearn.model_selection import GridSearchCV, KFold
+from sklearn.model_selection import GridSearchCV, LeaveOneGroupOut
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PROC_DIR = PROJECT_ROOT / "data" / "processed"
@@ -55,7 +57,8 @@ TABLE_DIR = PROJECT_ROOT / "outputs" / "tables"
 TABLE_DIR.mkdir(parents=True, exist_ok=True)
 
 SEED = 42
-TRAIN_YEAR, TEST_YEAR = 2025, 2026
+TRAIN_YEARS, TEST_YEAR = [2023, 2024, 2025], 2026
+FIXED_LABEL = "fixed split (train 2023-2025, test 2026)"
 WALK_FORWARD = "--skip-walk-forward" not in sys.argv
 WF_GAP_DAYS = 2
 N_BOOT, BLOCK = 2000, 7
@@ -126,11 +129,12 @@ def make_ml(family):
 
 
 def tune(train, family, fs):
-    """Choose settings by cross-validation inside the training summer only."""
+    """Choose settings by leave-one-summer-out cross-validation inside the training summers only."""
     grid = RF_GRID if family == "RF" else GBM_GRID
-    search = GridSearchCV(make_ml(family), grid, cv=KFold(n_splits=5, shuffle=False),
+    search = GridSearchCV(make_ml(family), grid, cv=LeaveOneGroupOut(),
                           scoring="neg_root_mean_squared_error", n_jobs=1)
-    search.fit(train[FEATURE_SETS[fs]].to_numpy(dtype=float), train["peak_mw"].to_numpy(dtype=float))
+    search.fit(train[FEATURE_SETS[fs]].to_numpy(dtype=float), train["peak_mw"].to_numpy(dtype=float),
+               groups=train["year"].to_numpy())
     return search.best_params_, float(-search.best_score_)
 
 
@@ -181,7 +185,7 @@ for timing, fname in TIMINGS.items():
     if not path.exists():
         sys.exit(f"Missing {path}. Run 09_build_features.py first.")
     tab = pd.read_csv(path, index_col="local_day", parse_dates=["local_day"]).sort_index()
-    train = tab[tab["year"] == TRAIN_YEAR]
+    train = tab[tab["year"].isin(TRAIN_YEARS)]
     test = tab[tab["year"] == TEST_YEAR]
     assert len(train) > 20 and len(test) > 20
     assert train.index.max() < test.index.min(), "training days must all come before the test days"
@@ -193,19 +197,19 @@ for timing, fname in TIMINGS.items():
     y_train, y_test = train["peak_mw"].to_numpy(), test["peak_mw"].to_numpy()
 
     pred_fixed[timing], pred_wf[timing], pred_all[timing] = {}, {}, {}
-    print(f"\n=== weather timing: {timing}  (train {len(train)} days of {TRAIN_YEAR}, test {len(test)} days of {TEST_YEAR}) ===")
+    print(f"\n=== weather timing: {timing}  (train {len(train)} days of {TRAIN_YEARS}, test {len(test)} days of {TEST_YEAR}) ===")
 
     for model_id, family, fs in SPECS:
         params, cv_rmse = {}, np.nan
         if family != "REG":
             params, cv_rmse = tune(train, family, fs)
-            param_rows.append({"timing": timing, "model": model_id, "cv_rmse_2025": cv_rmse, **{k: str(v) for k, v in params.items()}})
+            param_rows.append({"timing": timing, "model": model_id, "cv_rmse": cv_rmse, **{k: str(v) for k, v in params.items()}})
         p_train, p_test = fit_predict(train, [train, test], family, fs, params)
         pred_fixed[timing][model_id] = p_test
         pred_all[timing][model_id] = pd.Series(np.concatenate([p_train, p_test]), index=train.index.append(test.index))
 
         row = {"timing": timing, "model": model_id, "family": family, "n_train": len(train), "n_test": len(test),
-               "cv_rmse_2025": cv_rmse, "settings": str(params) if params else ""}
+               "cv_rmse": cv_rmse, "settings": str(params) if params else ""}
         for k, v in metrics(y_train, p_train).items():
             row[f"train_{k}"] = v
         for k, v in metrics(y_test, p_test).items():
@@ -229,10 +233,10 @@ for timing, fname in TIMINGS.items():
 # MISO's own forecast on the same days (it is not fitted to anything here)
 tab_sd = pd.read_csv(PROC_DIR / TIMINGS["same_day"], index_col="local_day", parse_dates=["local_day"]).sort_index()
 miso_row = {"timing": "n/a", "model": "MISO_day_ahead_forecast", "family": "MISO",
-            "n_train": int((tab_sd["year"] == TRAIN_YEAR).sum()), "n_test": len(test_index)}
-tr_part = tab_sd[tab_sd["year"] == TRAIN_YEAR]
+            "n_train": int(tab_sd["year"].isin(TRAIN_YEARS).sum()), "n_test": len(test_index)}
+tr_part = tab_sd[tab_sd["year"].isin(TRAIN_YEARS)]
 for k, v in metrics(tr_part["peak_mw"].to_numpy(), tr_part["forecast_peak_mw"].to_numpy()).items():
-    miso_row[f"train_{k}"] = v        # "train" columns = the same days as our training summer (2025)
+    miso_row[f"train_{k}"] = v        # "train" columns = the same days as our training summers (2023-2025)
 for k, v in metrics(actual_test, miso_test).items():
     miso_row[f"test_{k}"] = v
 rows.append(miso_row)
@@ -248,7 +252,7 @@ pd.DataFrame(param_rows).to_csv(TABLE_DIR / "best_params.csv", index=False)
 # --------------------------------------------------------------------------------------
 eff_rows, miso_rows = [], []
 for timing in TIMINGS:
-    modes = [("fixed split (train 2025, test 2026)", pred_fixed[timing])]
+    modes = [(FIXED_LABEL, pred_fixed[timing])]
     if WALK_FORWARD:
         modes.append(("walk-forward", pred_wf[timing]))
     for mode_name, preds in modes:

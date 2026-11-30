@@ -104,7 +104,7 @@ for ax, timing in zip(axes, ["day_before", "same_day"]):
     ax.set_xlim(0, xmax)
     ax.set_title(f"Using the {TIMING_NICE[timing]}", loc="left", color=INK, fontsize=11)
     ax.set_xlabel("RMSE on 2026 daily peaks (GW)  -  lower is better", color=INK2, fontsize=9.5)
-fig.suptitle(f"How far off each model is on summer 2026 (trained on 2025, {n_test} test days)", x=0.01, ha="left",
+fig.suptitle(f"How far off each model is on summer 2026 (trained on 2023-2025, {n_test} test days)", x=0.01, ha="left",
              color=INK, fontsize=12.5)
 fig.tight_layout(rect=[0, 0, 1, 0.95])
 fig.savefig(FIG_DIR / "fig_model_comparison.png", dpi=160, facecolor=SURFACE)
@@ -178,7 +178,7 @@ ax.plot(test_days.index, test_days["same_day__GBM_E2_humidity"] / 1000, color=FA
 ax.plot(test_days.index, test_days["day_before__GBM_E2_humidity"] / 1000, color=FAMILY_COLOR["RF"], linewidth=1.4,
         linestyle="--", label="Gradient boosting + humidity (day-before weather)")
 ax.set_ylabel("Daily peak load (GW)", color=INK2, fontsize=10)
-ax.set_title("Summer 2026 daily peak: actual vs. MISO's forecast vs. models trained on 2025", loc="left", color=INK, fontsize=11.5)
+ax.set_title("Summer 2026 daily peak: actual vs. MISO's forecast vs. models trained on 2023-2025", loc="left", color=INK, fontsize=11.5)
 ax.xaxis.set_major_formatter(matplotlib.dates.DateFormatter("%b %d"))
 ax.legend(frameon=False, fontsize=9, labelcolor=INK2, loc="lower center", ncol=2, bbox_to_anchor=(0.5, -0.28))
 fig.tight_layout()
@@ -198,7 +198,7 @@ def effect_sentence(r):
             f"{gw(r.ci_low_mw, True)} to {gw(r.ci_high_mw, True)} GW): {r.verdict}.")
 
 
-fixed = "fixed split (train 2025, test 2026)"
+fixed = "fixed split (train 2023-2025, test 2026)"
 hum_fixed = he[(he["added"] == "humidity") & (he["evaluation"] == fixed)]
 hum_wf = he[(he["added"] == "humidity") & (he["evaluation"] == "walk-forward")]
 extra = he[(he["added"] != "humidity") & (he["evaluation"] == fixed) & (he["model_family"] == "Gradient boosting")]
@@ -212,14 +212,14 @@ lines = []
 add = lines.append
 add("# Preliminary results: how close can NASA POWER weather get to MISO's daily peak load forecast?")
 add("")
-add(f"*Generated automatically by `11_report.py` on {datetime.date.today().isoformat()}. Exploratory, two summers, "
+add(f"*Generated automatically by `11_report.py` on {datetime.date.today().isoformat()}. Exploratory, four summers, "
     f"{n_test} test days. Numbers are for the models exactly as specified in `10_models.py`; nothing was tuned on 2026.*")
 add("")
 add("## 1. The short version")
 add("")
 add(f"- **Question:** how close can a model built only on free NASA POWER weather get to MISO's own day-ahead forecast of "
     f"daily peak summer load, and does adding humidity help?")
-add(f"- **Method:** models fitted on summer 2025 ({n_train} days) and tested once on summer 2026 ({n_test} days).")
+add(f"- **Method:** models fitted on summers 2023, 2024 and 2025 ({n_train} days) and tested once on summer 2026 ({n_test} days).")
 add(f"- **MISO's forecast** was off by {gw(miso['test_rmse'])} GW (RMSE; {miso['test_mape']:.2f}% on average) on those days.")
 r1sd, g2sd = row("same_day", "R2_regression_humidity"), row("same_day", "GBM_E2_humidity")
 r1db, g2db = row("day_before", "R2_regression_humidity"), row("day_before", "GBM_E2_humidity")
@@ -233,7 +233,7 @@ add(f"- **Does humidity help in the forecast setting?** {effect_sentence(reg_db)
 add(f"- **Upper bound (the weather that actually happened on the target day, which no forecaster has a day ahead):** regression with humidity "
     f"{gw(r1sd['test_rmse'])} GW ({r1sd['test_mape']:.2f}%), gradient boosting with humidity {gw(g2sd['test_rmse'])} GW ({g2sd['test_mape']:.2f}%). "
     f"This shows what perfectly known weather could support. Humidity effect here: {effect_sentence(reg_sd)} {effect_sentence(gbm_sd)}")
-add("- **Read this as preliminary:** two summers, about 90 test days, and a 2025-to-2026 level shift all limit what can be concluded (section 6).")
+add("- **Read this as preliminary:** four summers (three for training, one for testing), 89 test days, and changes in the load level between summers all limit what can be concluded (section 6).")
 add("")
 add("## 2. What was done")
 add("")
@@ -254,7 +254,7 @@ add("- **Two weather timings:** *day-before* uses only the previous day's weathe
     "it is reported only as an upper bound on what perfectly known weather could support.")
 add("- **Scoring:** RMSE (typical error in GW; large misses count more), MAPE (average % error), R-squared, and bias (average "
     "prediction minus actual). Uncertainty on differences uses a block bootstrap (7-day blocks) because neighbouring days are related.")
-add("- **Two tests:** a *fixed split* (fit on 2025, predict 2026) and a *walk-forward* test (each 2026 day predicted from 2025 plus the "
+add("- **Two tests:** a *fixed split* (fit on 2023-2025, predict 2026) and a *walk-forward* test (each 2026 day predicted from 2023-2025 plus the "
     "2026 days at least 2 days older), which lets models adapt to the 2026 load level.")
 add("")
 add("## 3. Results on summer 2026")
@@ -314,17 +314,17 @@ add("1. **Observed vs. forecast weather.** NASA POWER describes weather that alr
     "This handicaps our models and probably explains much of the gap to MISO. The *same-day* models are told the true weather, which MISO "
     "did not have, so they flatter the models. What NASA POWER data alone can support lies between the two; only the day-before "
     "numbers are a real forecast.")
-add("2. **Level shift between summers.** Daily peaks were about 2.5% higher in 2026 and 2026 was also warmer. A model trained only on 2025 "
-    f"carries 2025's level into 2026: the bias column shows the average over- or under-prediction (MISO: {gw(miso['test_bias'], True)} GW). "
+add("2. **Level shift between summers.** Daily peaks were about 2.5% higher in 2026 than in 2025, and 2026 was also warmer. A model trained only on earlier summers "
+    f"carries their load level into 2026: the bias column shows the average over- or under-prediction (MISO: {gw(miso['test_bias'], True)} GW). "
     "The walk-forward test shows how much of this goes away when models may learn from earlier 2026 days. This is a description, "
     "not an explanation of the shift.")
 b_r1, b_r2 = row("same_day", "R1_regression_temp")["test_bias"], row("same_day", "R2_regression_humidity")["test_bias"]
 if abs(b_r2) < abs(b_r1):
     add(f"   In the same-day regression, adding humidity moved the average bias from {gw(b_r1, True)} to {gw(b_r2, True)} GW, so part of its gain "
-        "may be humidity absorbing the 2025-to-2026 level shift rather than a pure weather effect. Treat that gain as a lead, not a conclusion.")
-add("3. **Hotter days than the training summer.** Tree-based models cannot predict beyond the range they saw in training; if 2026 has "
-    "hotter days than 2025, gradient boosting and random forest will under-predict them while the regression can extrapolate.")
-add("4. **Small sample.** About 90 days per summer. Differences of a few tenths of a GW between models are within noise; use the intervals.")
+        "may be humidity absorbing the difference in load level between the training summers and 2026 rather than a pure weather effect. Treat that gain as a lead, not a conclusion.")
+add("3. **Hotter days than the training summers.** Tree-based models cannot predict beyond the range they saw in training; if 2026 has "
+    "hotter days than 2023-2025, gradient boosting and random forest will under-predict them while the regression can extrapolate.")
+add("4. **Small sample.** Three training summers (about 270 days) and one test summer (89 days). Differences of a few tenths of a GW between models are within noise; use the intervals.")
 add("5. **MISO's forecast product.** The Grid Status dataset is MISO's mid-term load forecast; I used the newest version of each hour (published 24-47 hours "
     "ahead). That may be older than MISO's true day-ahead forecast, which would make MISO look slightly worse than it is. Publish times in the "
     "data look like date stamps, not exact release times.")

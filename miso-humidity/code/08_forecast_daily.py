@@ -3,7 +3,7 @@
 
 Turns MISO's saved load forecast files into ONE daily number per Central day: the forecast daily peak.
 
-Reads:   data/raw/miso_forecast_mid_term_{2025,2026}_raw.csv      (from 07_pull_gridstatus_forecast.py)
+Reads:   data/raw/miso_forecast_mid_term_{2023,2024,2025,2026}_raw.csv      (from 07_pull_gridstatus_forecast.py)
 Writes:  data/processed/daily_miso_forecast.csv
 
 Rules (set before any model results; see LOG.md):
@@ -28,7 +28,7 @@ LOCAL_TZ = "America/Chicago"
 N_ZONES = 10
 
 tables = []
-for year in [2025, 2026]:
+for year in [2023, 2024, 2025, 2026]:
     path = RAW_DIR / f"miso_forecast_mid_term_{year}_raw.csv"
     if not path.exists():
         raise SystemExit(f"Missing {path}. Run 07_pull_gridstatus_forecast.py first.")
