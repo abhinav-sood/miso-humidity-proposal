@@ -122,3 +122,6 @@
 - MISO fills per year and number of partial hours replaced (from 06/02 steps).
 - Package versions (pandas, numpy, scikit-learn, matplotlib, xlrd, gridstatusio).
 - Dew point > T2M hour count; units of QV2M and solar.
+
+## 11/30/2026
+2023-2024 load added. One reading of 0 MW (2023-08-31 19:36 UTC) treated as missing, rule applied to all years. Gaps handled with the same rules as 2025: 9-of-12 readings per hour, otherwise filled from MISO df_al reports. Validation on the 15th of Jun/Jul/Aug in all four years (285 hours): median difference 0.28%, 95th percentile 0.58%, signed bias +0.012%, shift 0 best. 89 hours filled in total. All four summers: 92 usable days
