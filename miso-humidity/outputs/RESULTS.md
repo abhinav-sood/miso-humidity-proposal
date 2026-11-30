@@ -102,15 +102,8 @@ Difference in RMSE between each model and MISO's forecast on the same days (posi
 7. **Days excluded from every model:** the first 2 days of each summer (no lagged weather), any day with a missing load hour, and 2026-08-31 (NASA solar data missing for its last 5 hours). Every model and MISO are scored on exactly the same days.
 8. **Filled load hours** come from MISO's own reports (a slightly different source than the 5-minute Grid Status data); validation was within 0.3% (median).
 
-## 7. Decisions needed from Dr. Holloway
 
-1. **Framing:** is it acceptable to headline the day-before (forecast) results and show same-day only as an upper bound, with the caveat in 6.1?
-2. **Level shift:** keep the fixed split plus walk-forward, or add a year adjustment (for example modelling the logarithm of load)?
-3. **What counts as meaningfully better:** I used a 95% block-bootstrap interval that excludes zero. Is that the right bar?
-4. **Next variables and weighting:** population-weighted weather, more MISO points, Heat Index, hour-of-peak analysis, and additional summers (the second pass).
-5. **Secondary question (2025 to 2026 jump):** not yet analysed; the data so far show 2026 was about 1.2 C warmer.
-
-## 8. Files
+## 7. Files
 
 - Tables (`outputs/tables/`): `model_comparison.csv`, `humidity_effect.csv`, `vs_miso.csv`, `best_params.csv`, `predictions_daily.csv`, `walk_forward_predictions.csv`, `feature_notes.csv`.
 - Figures (`outputs/figures/`): `fig_model_comparison.png`, `fig_humidity_effect.png`, `fig_pred_vs_actual_2026.png`, `fig_timeseries_2026.png`, plus `peak_vs_tmax.png` from the merge step.
