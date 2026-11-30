@@ -40,7 +40,7 @@ TABLE_DIR = PROJECT_ROOT / "outputs" / "tables"
 MISO_DIR.mkdir(parents=True, exist_ok=True)
 TABLE_DIR.mkdir(parents=True, exist_ok=True)
 
-YEARS = [2025, 2026]
+YEARS = [2023, 2024, 2025, 2026]
 URL = "https://docs.misoenergy.org/marketreports/{d}_df_al.xls"
 LOAD_COL = "MISO ActualLoad (MWh)"
 ZONE_COLS = [
