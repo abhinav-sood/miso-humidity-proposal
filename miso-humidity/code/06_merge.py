@@ -29,13 +29,12 @@ print(weather_hourly.isna().sum())
 print(weather_hourly.tail(3))
 
 #read the load
-load_2025 = pd.read_csv(f"{PROJECT_ROOT}/data/processed/hourly_load_filled_utc_2025.csv", index_col="hour_utc",  parse_dates=["hour_utc"])
 
+load = pd.concat([
+    pd.read_csv(f"{PROJECT_ROOT}/data/processed/hourly_load_filled_utc_{Y}.csv", index_col="hour_utc",  parse_dates=["hour_utc"])
+    for Y in [2023, 2024, 2025, 2026]
+])
 
-
-load_2026 = pd.read_csv(f"{PROJECT_ROOT}/data/processed/hourly_load_filled_utc_2026.csv", index_col="hour_utc",  parse_dates=["hour_utc"])
-
-load = pd.concat([load_2025, load_2026])
 
 assert load.index.is_unique
 
@@ -83,7 +82,7 @@ FIG_DIR = PROJECT_ROOT / "outputs" / "figures"
 FIG_DIR.mkdir(parents=True, exist_ok=True)
 
 fig, ax = plt.subplots(figsize=(8, 5))
-for year, color in [(2025, "#2a78d6"), (2026, "#eb6834")]:
+for year, color in [(2023, "#7a5cc7"), (2024, "#1f9d8b"), (2025, "#2a78d6"), (2026, "#eb6834")]:
     sub = use[use["year"] == year]
     ax.scatter(sub["tmax"], sub["peak_mw"] / 1000, s=22, alpha=0.8,
                color=color, label=str(year))
