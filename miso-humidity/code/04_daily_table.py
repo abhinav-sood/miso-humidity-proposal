@@ -39,7 +39,7 @@ TABLE_DIR = PROJECT_ROOT / "outputs" / "tables"
 FIG_DIR.mkdir(parents=True, exist_ok=True)
 TABLE_DIR.mkdir(parents=True, exist_ok=True)
 
-YEARS = [2025, 2026]
+YEARS = [2023, 2024, 2025, 2026]
 LOCAL_TZ = "America/Chicago"
 
 # --------------------------------------------------------------------------------------
@@ -134,7 +134,7 @@ print(comp.to_string(index=False))
 # Figures. Palette: blue = first summer, orange = second summer (validated default palette).
 # --------------------------------------------------------------------------------------
 SURFACE, INK, INK2, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#e6e5e1"
-COLORS = {2025: "#2a78d6", 2026: "#eb6834"}
+COLORS = {2023: "#7a5cc7", 2024: "#1f9d8b", 2025: "#2a78d6", 2026: "#eb6834"}
 
 
 def style(ax):
