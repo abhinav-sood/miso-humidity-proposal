@@ -34,7 +34,7 @@ for year in [2023, 2024, 2025, 2026]:
         raise SystemExit(f"Missing {path}. Run 07_pull_gridstatus_forecast.py first.")
     df = pd.read_csv(path, parse_dates=["interval_start_utc", "publish_time_utc"])
 
-    # keep only the latest version of each target hour (the day-ahead rule)
+    #keep only the latest version of each target hour (the day-ahead rule)
     latest = df.groupby("interval_start_utc")["publish_time_utc"].transform("max")
     df = df[df["publish_time_utc"] == latest]
     assert len(df) == df["interval_start_utc"].nunique() * N_ZONES, "expected 10 zones per hour"
